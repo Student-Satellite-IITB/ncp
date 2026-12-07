@@ -29,6 +29,14 @@ Status NcpEncode(const NcpHeader& hdr, ByteBufConst payload, ByteBuf outBuf, siz
     // Node ID basic validity (0x00 invalid)
     if (hdr.SRC_NODE == NCP_NODE_INVALID || hdr.DST_NODE == NCP_NODE_INVALID) return Status::BAD_ARG;
 
+    const bool isFragment = NCP_HAS_FLAG(hdr.FLAGS, NcpFlag::IS_FRAGMENT);
+    if (isFragment) {
+        if (hdr.total_to_send < 2 || hdr.curr_index == 0 ||
+            hdr.curr_index > hdr.total_to_send) return Status::BAD_ARG;
+    } else if (hdr.curr_index != 1 || hdr.total_to_send != 1) {
+        return Status::BAD_ARG;
+    }
+
     // Payload length must match
     if (payload.SIZE > 0xFFFFu) return Status::TOO_LARGE;
     const uint16_t payloadLen = static_cast<uint16_t>(payload.SIZE);
@@ -50,6 +58,8 @@ Status NcpEncode(const NcpHeader& hdr, ByteBufConst payload, ByteBuf outBuf, siz
 
     p[8] = hdr.SEQ;
     WRITE_U16_LE(&p[9], hdr.PAYLOAD_LEN);
+    p[11] = hdr.curr_index;
+    p[12] = hdr.total_to_send;
 
     // Payload
     if (payloadLen > 0) {
@@ -87,6 +97,8 @@ Status NcpDecode(ByteBufConst encoded, NcpDecoded& outPkt) {
 
     hdr.SEQ = p[8];
     hdr.PAYLOAD_LEN = READ_U16_LE(&p[9]);
+    hdr.curr_index = p[11];
+    hdr.total_to_send = p[12];
 
     // Version supported?
     if (hdr.VERSION != NCP_VERSION) return Status::VERSION_UNSUP;
@@ -94,9 +106,25 @@ Status NcpDecode(ByteBufConst encoded, NcpDecoded& outPkt) {
     // Basic node sanity
     if (hdr.SRC_NODE == NCP_NODE_INVALID || hdr.DST_NODE == NCP_NODE_INVALID) return Status::PARSE_FAIL;
 
+    const bool isFragment = NCP_HAS_FLAG(hdr.FLAGS, NcpFlag::IS_FRAGMENT);
+    if (isFragment) {
+        if (hdr.total_to_send < 2 || hdr.curr_index == 0 ||
+            hdr.curr_index > hdr.total_to_send) return Status::PARSE_FAIL;
+    } else if (hdr.curr_index != 1 || hdr.total_to_send != 1) {
+        return Status::PARSE_FAIL;
+    }
+
     const size_t expected = NCP_ENCODED_BYTES(hdr.PAYLOAD_LEN);
     if (encoded.SIZE < expected) return Status::TOO_SMALL;
-    if (encoded.SIZE > expected) return Status::PARSE_FAIL; // strict framing in v1
+    // CAN-FD maps a requested byte length to one of its legal wire lengths.
+    // STM32's 32-byte adapter pads short final fragments with zeros. Accept
+    // that zero padding while keeping the CRC over the exact NCP packet bytes.
+    if (encoded.SIZE > expected) {
+        if (encoded.SIZE > 64) return Status::PARSE_FAIL;
+        for (size_t i = expected; i < encoded.SIZE; ++i) {
+            if (p[i] != 0) return Status::PARSE_FAIL;
+        }
+    }
 
     // CRC check
     const uint16_t rxCrc = READ_U16_LE(&p[NCP_HEADER_WIRE_BYTES + hdr.PAYLOAD_LEN]);

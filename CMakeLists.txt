@@ -33,6 +33,11 @@ add_library(ncp ALIAS ncp_core)
 # -----------------------------
 if(NCP_PLATFORM_STM32)
 
+  # STM32 HAL headers are supplied by the consuming firmware project.
+  set(NCP_STM32_HAL_INCLUDE_DIRS "" CACHE STRING "STM32 HAL/CMSIS include directories")
+  set(NCP_STM32_HAL_FAMILY "G4" CACHE STRING "STM32 HAL family used by the adapter (G4 or H7)")
+  set_property(CACHE NCP_STM32_HAL_FAMILY PROPERTY STRINGS G4 H7)
+
   # CAN/FDCAN adapter: platform/stm32/can/ncp_link_can_stm32.hpp/.cpp
   add_library(ncp_platform_stm32_can STATIC
     platform/stm32/can/ncp_link_can_stm32.cpp
@@ -41,8 +46,28 @@ if(NCP_PLATFORM_STM32)
   target_include_directories(ncp_platform_stm32_can PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/stm32/can
+    ${NCP_STM32_HAL_INCLUDE_DIRS}
   )
   target_compile_features(ncp_platform_stm32_can PUBLIC cxx_std_17)
+  if(NCP_STM32_HAL_FAMILY STREQUAL "H7")
+    target_compile_definitions(ncp_platform_stm32_can PUBLIC NCP_STM32_HAL_H7=1)
+  elseif(NOT NCP_STM32_HAL_FAMILY STREQUAL "G4")
+    message(FATAL_ERROR "NCP_STM32_HAL_FAMILY must be G4 or H7")
+  endif()
+
+  # Callable examples for a CubeMX firmware main loop (no competing main()).
+  add_library(ncp_examples_stm32_can STATIC
+    examples/socketcanstm_rx.cpp
+    examples/socketcanstm_tx.cpp
+  )
+  target_link_libraries(ncp_examples_stm32_can PUBLIC ncp_platform_stm32_can)
+  target_include_directories(ncp_examples_stm32_can PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/examples
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/stm32/can
+    ${NCP_STM32_HAL_INCLUDE_DIRS}
+  )
+  target_compile_features(ncp_examples_stm32_can PUBLIC cxx_std_17)
 
   # Future STM32 adapters go here without new options:
   # add_library(ncp_platform_stm32_uart STATIC platform/stm32/uart/ncp_link_uart_stm32.cpp)

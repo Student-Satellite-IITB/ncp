@@ -12,7 +12,8 @@ namespace ncp {
 // On-wire constants (ALL CAPS)
 // ==============================
 
-static constexpr uint8_t NCP_VERSION = 1;
+// Version 2 adds fragment index/count fields to the on-wire header.
+static constexpr uint8_t NCP_VERSION = 2;
 
 static constexpr size_t NCP_HEADER_WIRE_BYTES =
     1 + // VERSION
@@ -22,22 +23,24 @@ static constexpr size_t NCP_HEADER_WIRE_BYTES =
     2 + // SRC_PORT
     2 + // DST_PORT
     1 + // SEQ
-    2;  // PAYLOAD_LEN
-
+    2 + // PAYLOAD_LEN
+    1 + // CURR_INDEX (1-based fragment index; 1 for unfragmented packets)
+    1;  // TOTAL_INDEX (fragment count; 1 for unfragmented packets)
 static constexpr size_t NCP_CRC_WIRE_BYTES = 2; // CRC16
+static constexpr uint16_t NCP_FRAGMENT_PAYLOAD_BYTES = 16;
 
 // Total bytes required for an encoded packet with payloadLen bytes.
 static inline size_t NCP_ENCODED_BYTES(uint16_t payloadLen) {
     return NCP_HEADER_WIRE_BYTES + static_cast<size_t>(payloadLen) + NCP_CRC_WIRE_BYTES;
 }
 
-// ==============================
+// ================port bewt==============
 // Flags (explicit enum)
 // ==============================
 //
 // ACK_REQUESTED: sender requests a receipt ACK (transport receipt, not application execution)
 // IS_ACK:        this packet is an ACK (no application delivery)
-// IS_FRAGMENT:   reserved for fragmentation support (v1.x reserved)
+// IS_FRAGMENT:   packet is one fragment of a larger application payload
 //
 enum class NcpFlag : uint8_t {
     ACK_REQUESTED = 1u << 0,
@@ -70,6 +73,8 @@ struct NcpHeader {
 
     Seq      SEQ         = 0;
     uint16_t PAYLOAD_LEN = 0;
+    uint8_t curr_index = 1;
+    uint8_t total_to_send = 1;
 };
 
 // ==============================
@@ -98,6 +103,8 @@ struct NcpDecoded {
 // [DST_PORT u16]
 // [SEQ u8]
 // [PAYLOAD_LEN u16]
+// [CURR_INDEX u8] (1-based; 1 for an unfragmented packet)
+// [TOTAL_INDEX u8] (total fragment count; 1 for an unfragmented packet)
 // [PAYLOAD bytes...]
 // [CRC16 u16]  (covers header exactly as on wire + payload)
 //

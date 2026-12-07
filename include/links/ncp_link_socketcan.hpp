@@ -9,8 +9,11 @@ struct NcpSocketCanConfig {
     InterfaceId LINK_ID = 1;
     const char* IFNAME = "vcan0";
 
-    // 8 for classic CAN, 64 for CAN-FD (if you implement canfd_frame later)
+    // Maximum encoded NCP frame size accepted by this link.
     uint16_t MTU_BYTES = 8;
+
+    // Enable NCP-level fragmentation when an encoded packet exceeds MTU_BYTES.
+    bool FRAG_ALLOWED = false;
 
     // CAN identifier used to carry NCP frames (simple v1 approach)
     uint32_t CAN_ID = 0x321;

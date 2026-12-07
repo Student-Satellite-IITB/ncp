@@ -3,7 +3,7 @@
 
 # Build directory
 /build
-
+/build*
 # Prerequisites
 *.d
 
@@ -36,3 +36,5 @@
 *.exe
 *.out
 *.app
+
+

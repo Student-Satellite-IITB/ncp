@@ -66,12 +66,16 @@ private:
     // Local delivery (port demux)
     Status DeliverLocal(const NcpDecoded& PKT);
 
+    // Collect a fragmented message and deliver it only when all parts arrive.
+    Status ProcessFragment(const NcpDecoded& PKT, InterfaceId IN_LINK);
+    void ClearFragmentAssembly();
+
     // Forwarding (route + link write)
     Status Forward(ByteBufConst ENCODED, const NcpHeader& HDR);
-
+    
 private:
+    
     bool mInit = false;
-
     NcpConfig mCfg{};
     const NcpTopology* mTopo = nullptr;
 
@@ -86,11 +90,28 @@ private:
 
     // Health counters
     NcpHealth mHealth{};
+    Seq mNextSeq = 0;
 
     // Scratch buffers (no dynamic allocation)
     // Size is chosen conservatively; must be >= CFG.LIMITS.MAX_PACKET_BYTES.
     uint8_t mRxBuf[512]{};
     uint8_t mTxBuf[512]{};
+
+    // Fixed-storage reassembly state so fragments from several senders can interleave.
+    static constexpr uint16_t NCP_MAX_FRAGMENTS_INTERNAL = 255;
+    static constexpr uint8_t NCP_REASSEMBLY_SLOTS = 4;
+    struct NcpFragAssembly {
+        bool ACTIVE = false;
+        NcpHeader HEADER{};
+        InterfaceId LINK = 0;
+        uint16_t CHUNK_BYTES = 0;
+        uint16_t RECEIVED_COUNT = 0;
+        bool SEEN[NCP_MAX_FRAGMENTS_INTERNAL]{};
+        uint16_t LENGTHS[NCP_MAX_FRAGMENTS_INTERNAL]{};
+        uint8_t DATA[512]{};
+    };
+    NcpFragAssembly mFragAssemblies[NCP_REASSEMBLY_SLOTS]{};
+    uint8_t mFragEvictIndex = 0;
 };
 
 } // namespace ncp

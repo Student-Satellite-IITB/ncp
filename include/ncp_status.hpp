@@ -35,8 +35,10 @@ enum class Status : uint8_t {
     MTU_EXCEEDED,
     TX_FAIL,
     RX_FAIL,
+
+    INITIAL_CAN_INIT_FAILED //This is specifically for the stm32 init function if it fails
 };
 
 const char* NcpStatusToString(Status s);
-
+//Y THO?
 } // namespace ncp

@@ -12,6 +12,15 @@ It provides:
 
 The core is platform-agnostic C++17. Platform adapters (e.g., Linux SocketCAN, STM32 HAL CAN/FDCAN) live under `platform/` and are built as separate targets to keep HAL/OS dependencies out of the core.
 
+#Meaning Of Various Terms:-
+- Node ID identifies an NCP device on the network. It’s set in NcpConfig.LOCAL_NODE.
+- Link is the physical or transport connection, such as CAN, UART, or a custom radio driver. The core only needs callbacks to read and write frames; it doesn’t require Linux or STM32. You can write a small adapter for your hardware.
+- Route tells a node which link to use for a destination node ID. For a simple two-device setup on one link, each node needs a route to the other node using its local link ID.
+- Port identifies a service on a node, such as telemetry or commands. The receiver registers a callback for the destination port. The sender puts that port in the packet; it doesn’t register the remote port locally.
+
+
+-For the NCP Endpoint ON_PACKET can be any function of the same func ptr type that we define
+
 ---
 
 ## Repository layout
@@ -30,6 +39,10 @@ The core is platform-agnostic C++17. Platform adapters (e.g., Linux SocketCAN, S
 
 - `examples/`  
   Small runnable programs for platform bring-up (e.g., SocketCAN demo)
+
+
+
+
 
 ---
 
